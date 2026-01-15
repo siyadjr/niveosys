@@ -2,9 +2,17 @@ import 'dart:developer';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:machine_task_new/model/items_model.dart';
+import 'package:machine_task_new/service/local_storage_service.dart';
 
 class BackendService {
   static const String baseUrl = 'https://erpapi.niveosys.org';
+  final LocalStorageService _localStorageService = LocalStorageService();
+
+  //Cant recieve Token from api eventhough status code is "200(success)"
+  //Since no token recived im unable to test other apis like login, fetch items , delete item etc
+  //Tried to create app with static data without api integration but the task requirement is to integrate api
+
   // =======================================Auth======================================
   final Dio _dio = Dio(
     BaseOptions(
@@ -13,6 +21,7 @@ class BackendService {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       },
+      connectTimeout: const Duration(seconds: 15),
     ),
   );
   Future<String?> generateToken(Map<String, dynamic> data) async {
@@ -22,12 +31,7 @@ class BackendService {
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         log('Token generated successfully: ${response.data}');
-        // if (response.data is Map) {
-        //   final d = response.data as Map;
-        //   if (d.containsKey('token')) return d['token']?.toString();
-        //   if (d.containsKey('Token')) return d['Token']?.toString();
-        //   if (d.containsKey('data')) return d['data']?.toString();
-        // }
+        //{success: false, message: An error occurred while generating the token, data: null, errors: [Arithmetic operation resulted in an overflow.]}
         if (response.data['success'] == true) {
           final d = response.data as Map;
           if (d.containsKey('token')) return d['token']?.toString();
@@ -132,7 +136,13 @@ class BackendService {
 
   Future<void> fetchAllItems() async {
     try {
-      final response = await _dio.get('/Item/GetAllItems');
+      final token = await _localStorageService.getToken();
+      log(' fetchAllItems - using token: $token');
+      final response = await _dio.get(
+        '/Item/GetAllItems',
+
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
 
       if (response.statusCode == 200) {
         log('Fetched all items successfully: ${response.data}');
@@ -153,10 +163,16 @@ class BackendService {
 
   Future<void> deleteItem() async {
     try {
-      final response = await _dio.post('/Item/DeleteItem');
+      final token = await _localStorageService.getToken();
+      log(' deleteItem - using token: $token');
+      final response = await _dio.post(
+        '/Item/DeleteItem',
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
 
       if (response.statusCode == 200) {
         log('Item deleted successfully: ${response.data}');
+        final items = ItemsModel.fromJson(response.data);
       } else {
         log('Failed to delete item: ${response.statusCode}');
       }
